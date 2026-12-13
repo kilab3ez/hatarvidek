@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="hu">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101b29">
+    <meta name="description" content="Kétjátékos taktikai térképfoglaló játék böngészőben.">
+    <title>Határvidék — taktikai térképfoglaló</title>
+    <link rel="stylesheet" href="./styles.css">
+    <script type="module" src="./src/app.js"></script>
+  </head>
+  <body>
+    <div class="page-shell">
+      <header class="masthead">
+        <div class="brand-lockup">
+          <div class="brand-mark" aria-hidden="true">⌖</div>
+          <div>
+            <p class="eyebrow">KÉT JÁTÉKOS · EGY TÉRKÉP</p>
+            <h1>Határvidék</h1>
+          </div>
+        </div>
+        <div class="header-controls">
+          <label for="map-select">Pálya</label>
+          <select id="map-select" aria-label="Új játék pályája"></select>
+          <button class="button button-quiet" id="new-game" type="button">Új játék</button>
+        </div>
+      </header>
+
+      <main>
+        <section class="intro-row" aria-label="Játékmenet">
+          <p>Húzz, terjeszkedj, és zárj körbe új területeket.</p>
+          <p class="local-note"><span aria-hidden="true">●</span> Helyi játék két játékosnak</p>
+        </section>
+
+        <section id="victory-banner" class="victory-banner" data-team="0" role="status" aria-live="assertive" aria-atomic="true" hidden>
+          <div>
+            <p class="eyebrow">JÁTSZMA VÉGE</p>
+            <h2 id="victory-title"></h2>
+            <p id="victory-description"></p>
+          </div>
+          <button id="victory-new-game" class="button" type="button">Új játszma</button>
+        </section>
+
+        <section class="game-layout" aria-label="Játéktér">
+          <div class="board-column">
+            <div class="turn-panel">
+              <div class="turn-copy">
+                <p class="eyebrow" id="turn-label">1. LÉPÉS</p>
+                <h2 id="turn-title">Játék betöltése…</h2>
+                <p id="turn-description">Készülj a körödre.</p>
+              </div>
+              <button id="draw-action" class="button button-draw" type="button">
+                <span aria-hidden="true">＋</span>
+                Húzz 2 egységet
+              </button>
+            </div>
+
+            <div class="board-card">
+              <div class="board-heading">
+                <div>
+                  <p class="eyebrow">HATÁRVONALAK</p>
+                  <h2 id="board-title">Térkép</h2>
+                </div>
+                <p id="mission-label" class="mission-chip"></p>
+              </div>
+              <div class="board-scroll">
+                <svg id="game-board" role="group" aria-label="Interaktív játéktábla"></svg>
+              </div>
+              <p id="board-announcement" class="board-announcement" role="status" aria-live="polite" hidden></p>
+              <div class="map-legend" aria-label="Jelmagyarázat">
+                <span><i class="legend-dot team-zero"></i> Türkiz oldal</span>
+                <span><i class="legend-dot team-one"></i> Korall oldal</span>
+                <span><i class="legend-star">✦</i> Kitüntetés</span>
+                <span><i class="legend-tower" aria-hidden="true">♜</i> Erőkorlátos torony</span>
+              </div>
+            </div>
+          </div>
+
+          <aside class="side-column" aria-label="Játékosok és egységek">
+            <section class="player-score-card">
+              <div id="player-summaries" class="player-summaries"></div>
+            </section>
+
+            <section class="hand-card">
+              <div class="section-heading">
+                <div>
+                  <p class="eyebrow">AKTÍV JÁTÉKOS</p>
+                  <h2 id="hand-title">Egységeid</h2>
+                </div>
+                <span class="hand-count" id="hand-count">0 / 8</span>
+              </div>
+              <p id="hand-hint" class="hand-hint" aria-live="polite"></p>
+              <div id="pending-choice" class="pending-choice" hidden></div>
+              <div id="hand-cards" class="hand-cards"></div>
+              <button id="reveal-hand" class="button button-reveal" type="button">
+                Mutasd a körömet
+              </button>
+            </section>
+
+            <section class="log-card">
+              <div class="section-heading">
+                <div>
+                  <p class="eyebrow">A JÁTSZMA</p>
+                  <h2>Események</h2>
+                </div>
+              </div>
+              <ol id="game-log" class="game-log" aria-live="polite"></ol>
+            </section>
+
+            <section class="graveyard-card">
+              <div class="section-heading">
+                <div>
+                  <p class="eyebrow">FELFEDETT EGYSÉGEK</p>
+                  <h2>Temető</h2>
+                </div>
+              </div>
+              <ol id="graveyard-list" class="graveyard-list" aria-live="polite"></ol>
+            </section>
+          </aside>
+        </section>
+
+        <details class="rules-card">
+          <summary>Rövid szabálymagyarázat és kezelőszervek</summary>
+          <div class="rules-content">
+            <p>A körödben egy akciót válassz: húzz legfeljebb két egységet, vagy kattints egy egységre, majd egy kijelölt mezőre a lehelyezéshez. A kezedben legfeljebb nyolc egység lehet.</p>
+            <p>Csak a saját főhadiszállásodtól, általad irányított bázisokon át kapcsolódó mezőre terjeszkedhetsz. Az ellenfél bázisát és főhadiszállását nagyobb erejű egység foglalhatja el; a joker bármilyen erejű egységet felülír. A különleges tornyokat csak a mezőn jelzett erőtartományba eső egység foglalhatja el. Egy bázison a felső egység irányít; az alatta lévő lapokat nem távolítja el a foglalás.</p>
+            <p>A Térszökkenő figyelmen kívül hagyja a kapcsolódási korlátozást. A Maghordó manó két egységet húzat, a Kémfutár pedig egy ellenfél-kézben tartott lapot küldhet a nyilvános temetőbe.</p>
+            <p>A régió kitüntetéseit akkor szerzed meg, ha a határán levő összes bázis a tiéd. Nyerj a térkép kitüntetéscéljával vagy az ellenfél főhadiszállásának elfoglalásával. Ha egy játékosnak nincs húzási vagy lehelyezési lehetősége, a több kitüntetés dönt; döntetlennél az a játékos nyer, aki még tudott lépni.</p>
+            <p>A Türkiz és Korall oldalon felváltva játszhattok ugyanazon az eszközön. A kéz csak a „Mutasd a körömet” gomb után jelenik meg. A játékállás ebben a böngészőben automatikusan mentődik.</p>
+          </div>
+        </details>
+      </main>
+      <footer>
+        <span>Határvidék · prototípus</span>
+        <span>Saját térképek és egységek · nincs szükség fiókra</span>
+      </footer>
+    </div>
+  </body>
+</html>
