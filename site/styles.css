@@ -1052,3 +1052,710 @@ footer {
   0% { opacity: 0; transform: translateY(-10px) scale(0.98); }
   100% { opacity: 1; transform: translateY(0) scale(1); }
 }
+
+/* Keep the board, controls, hand, and game information inside one viewport. */
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  min-height: 0;
+}
+
+.page-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(1920px, 100%);
+  height: 100dvh;
+  min-height: 0;
+  padding: 8px 12px;
+}
+
+.masthead {
+  flex: 0 0 52px;
+  min-height: 52px;
+  padding-bottom: 6px;
+}
+
+.brand-mark {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  font-size: 24px;
+}
+
+.intro-row,
+footer {
+  display: none;
+}
+
+main {
+  display: flex;
+  flex: 1 1 auto;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+}
+
+.game-layout {
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.board-column {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.board-card.board-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 14px;
+  background:
+    radial-gradient(ellipse at 46% 52%, rgba(62, 100, 92, 0.2), transparent 58%),
+    linear-gradient(145deg, #17242c, #111b24 68%);
+}
+
+.board-topbar {
+  position: absolute;
+  z-index: 5;
+  inset: 9px 10px auto;
+  display: grid;
+  grid-template-columns: minmax(135px, 0.75fr) minmax(310px, 1.35fr) minmax(245px, 1fr);
+  align-items: stretch;
+  gap: 8px;
+  height: 66px;
+}
+
+.board-heading {
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 8px;
+}
+
+.board-heading .eyebrow,
+.turn-copy .eyebrow {
+  margin-bottom: 2px;
+  font-size: 0.54rem;
+}
+
+.board-heading h2,
+.turn-copy h2 {
+  overflow: hidden;
+  font-size: 0.92rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mission-chip {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 5px 7px;
+  font-size: 0.58rem;
+}
+
+.turn-panel {
+  min-width: 0;
+  min-height: 0;
+  height: 66px;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 12px;
+  background: rgba(26, 43, 53, 0.9);
+  backdrop-filter: blur(10px);
+}
+
+.turn-copy {
+  min-width: 0;
+}
+
+.turn-copy p:last-child {
+  overflow: hidden;
+  margin-top: 2px;
+  font-size: 0.65rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.button-draw {
+  min-height: 32px;
+  padding: 6px 9px;
+  border-radius: 9px;
+  font-size: 0.68rem;
+  white-space: nowrap;
+}
+
+.player-score-card {
+  min-width: 0;
+  padding: 4px;
+  border-radius: 12px;
+  background: rgba(20, 32, 42, 0.82);
+  backdrop-filter: blur(10px);
+}
+
+.player-summaries {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  height: 100%;
+}
+
+.player-summary {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: center;
+  padding: 5px 7px;
+  border-radius: 9px;
+}
+
+.summary-topline {
+  gap: 4px;
+  font-size: 0.68rem;
+}
+
+.summary-stats {
+  overflow: hidden;
+  margin-top: 2px;
+  font-size: 0.56rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.board-scroll {
+  position: absolute;
+  inset: 82px 252px 170px 10px;
+  display: grid;
+  place-items: center;
+  width: auto;
+  height: auto;
+  overflow: hidden;
+}
+
+#game-board {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  max-height: 100%;
+  padding: 0;
+  object-fit: contain;
+  touch-action: manipulation;
+}
+
+.map-legend {
+  position: absolute;
+  z-index: 2;
+  bottom: 166px;
+  left: 14px;
+  justify-content: flex-start;
+  gap: 10px;
+  max-width: calc(100% - 280px);
+  border: 0;
+  padding: 2px 4px;
+  background: rgba(15, 25, 33, 0.55);
+  color: #c1ccd1;
+  font-size: 0.56rem;
+  pointer-events: none;
+}
+
+.map-legend span {
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.legend-dot {
+  width: 7px;
+  height: 7px;
+}
+
+.hud-overlays {
+  position: absolute;
+  z-index: 6;
+  inset: 0;
+  display: block;
+  min-width: 0;
+  pointer-events: none;
+}
+
+.hud-overlays > * {
+  pointer-events: auto;
+}
+
+.hand-card {
+  position: absolute;
+  right: 252px;
+  bottom: 9px;
+  left: 10px;
+  height: 148px;
+  overflow: hidden;
+  padding: 8px 9px;
+  border-radius: 12px;
+  background: rgba(18, 30, 39, 0.92);
+  backdrop-filter: blur(12px);
+}
+
+.hand-card .section-heading {
+  align-items: center;
+  gap: 8px;
+  height: 25px;
+}
+
+.hand-card .eyebrow {
+  margin-bottom: 1px;
+  font-size: 0.5rem;
+}
+
+.hand-card .section-heading h2 {
+  font-size: 0.78rem;
+}
+
+.hand-count {
+  padding: 4px 6px;
+  font-size: 0.58rem;
+}
+
+.hand-hint {
+  min-height: 14px;
+  height: 14px;
+  overflow: hidden;
+  margin: 2px 0 4px;
+  font-size: 0.58rem;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hand-cards,
+.pending-choice {
+  display: flex;
+  gap: 6px;
+  height: 76px;
+  max-height: 76px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0 1px 3px;
+  scrollbar-color: #526977 transparent;
+}
+
+.unit-card {
+  flex: 1 0 108px;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-content: center;
+  gap: 1px 6px;
+  min-width: 108px;
+  max-width: 148px;
+  min-height: 68px;
+  padding: 5px 6px;
+  border-radius: 9px;
+}
+
+.unit-symbol {
+  width: 30px;
+  height: 30px;
+}
+
+.unit-name {
+  overflow: hidden;
+  font-size: 0.62rem;
+  text-overflow: ellipsis;
+}
+
+.unit-strength {
+  font-size: 0.53rem;
+}
+
+.unit-ability {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 0.5rem;
+  line-height: 1.15;
+}
+
+.button-reveal {
+  position: absolute;
+  top: 7px;
+  right: 9px;
+  width: auto;
+  min-height: 27px;
+  margin: 0;
+  padding: 4px 8px;
+  border-radius: 8px;
+  font-size: 0.61rem;
+}
+
+.hud-drawer,
+.rules-drawer {
+  position: absolute;
+  right: 10px;
+  width: 232px;
+  max-height: 36px;
+  overflow: hidden;
+  border: 1px solid rgba(143, 163, 177, 0.22);
+  border-radius: 10px;
+  padding: 0;
+  background: rgba(18, 30, 39, 0.92);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.22);
+  backdrop-filter: blur(12px);
+  transition: max-height 180ms ease;
+}
+
+.log-card {
+  top: 84px;
+}
+
+.graveyard-card {
+  top: 126px;
+  padding: 0;
+}
+
+.rules-drawer {
+  top: 168px;
+  margin: 0;
+}
+
+.hud-drawer[open],
+.rules-drawer[open] {
+  z-index: 8;
+  max-height: min(44vh, 330px);
+  overflow-y: auto;
+}
+
+.hud-drawer > summary,
+.rules-drawer > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 35px;
+  padding: 7px 10px;
+  color: var(--subtle);
+  font-size: 0.66rem;
+  font-weight: 700;
+  list-style: none;
+  cursor: pointer;
+}
+
+.hud-drawer > summary::-webkit-details-marker,
+.rules-drawer > summary::-webkit-details-marker {
+  display: none;
+}
+
+.hud-drawer > summary::after,
+.rules-drawer > summary::after {
+  content: "+";
+  color: var(--turquoise);
+  font-size: 1rem;
+}
+
+.hud-drawer[open] > summary::after,
+.rules-drawer[open] > summary::after {
+  content: "−";
+}
+
+.game-log {
+  max-height: 260px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 2px 10px 10px 26px;
+  font-size: 0.62rem;
+}
+
+.graveyard-list {
+  max-height: 260px;
+  margin: 0;
+  padding: 2px 8px 8px;
+}
+
+.graveyard-entry {
+  gap: 6px;
+  padding: 5px;
+}
+
+.graveyard-entry img {
+  width: 30px;
+  height: 30px;
+}
+
+.graveyard-entry strong {
+  font-size: 0.65rem;
+}
+
+.graveyard-entry span {
+  font-size: 0.56rem;
+}
+
+.rules-content {
+  grid-template-columns: 1fr;
+  gap: 8px;
+  padding: 2px 10px 10px;
+}
+
+.rules-content p {
+  font-size: 0.63rem;
+}
+
+.board-announcement {
+  position: absolute;
+  z-index: 9;
+  top: 50%;
+  left: 50%;
+  margin: 0;
+  translate: -50% -50%;
+}
+
+.victory-banner {
+  position: absolute;
+  z-index: 12;
+  top: 50%;
+  left: 50%;
+  width: min(560px, calc(100% - 32px));
+  margin: 0;
+  translate: -50% -50%;
+  backdrop-filter: blur(14px);
+}
+
+@media (max-width: 1080px) {
+  .board-topbar {
+    grid-template-columns: minmax(125px, 0.68fr) minmax(280px, 1.35fr) minmax(205px, 0.95fr);
+    gap: 6px;
+  }
+
+  .board-scroll,
+  .hand-card {
+    right: 218px;
+  }
+
+  .hud-drawer,
+  .rules-drawer {
+    width: 198px;
+  }
+
+  .map-legend {
+    max-width: calc(100% - 230px);
+    gap: 7px;
+  }
+}
+
+@media (max-width: 760px) {
+  .page-shell {
+    gap: 5px;
+    padding: 5px 6px;
+  }
+
+  .masthead {
+    flex: 0 0 42px;
+    min-height: 42px;
+    gap: 6px;
+    padding-bottom: 4px;
+  }
+
+  .brand-lockup {
+    gap: 6px;
+  }
+
+  .brand-mark {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    font-size: 20px;
+  }
+
+  .brand-lockup .eyebrow,
+  .header-controls label {
+    display: none;
+  }
+
+  h1 {
+    font-size: 1rem;
+  }
+
+  .header-controls {
+    width: auto;
+    flex-wrap: nowrap;
+    gap: 5px;
+    font-size: 0.7rem;
+  }
+
+  .header-controls select {
+    width: 92px;
+    max-width: 92px;
+    padding: 6px 18px 6px 7px;
+    font-size: 0.65rem;
+  }
+
+  .header-controls .button {
+    min-height: 30px;
+    padding: 5px 7px;
+    font-size: 0.62rem;
+  }
+
+  .board-topbar {
+    inset: 6px 6px auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      "heading score"
+      "turn turn";
+    gap: 4px;
+    height: 100px;
+  }
+
+  .board-heading {
+    grid-area: heading;
+    padding: 2px 4px;
+  }
+
+  .board-heading h2 {
+    font-size: 0.8rem;
+  }
+
+  .board-heading .eyebrow {
+    font-size: 0.48rem;
+  }
+
+  .mission-chip {
+    padding: 4px 5px;
+    font-size: 0.5rem;
+  }
+
+  .turn-panel {
+    grid-area: turn;
+    height: 52px;
+    padding: 5px 7px;
+  }
+
+  .turn-copy h2 {
+    font-size: 0.78rem;
+  }
+
+  .turn-copy p:last-child {
+    font-size: 0.56rem;
+  }
+
+  .button-draw {
+    min-height: 28px;
+    padding: 5px 7px;
+    font-size: 0.58rem;
+  }
+
+  .player-score-card {
+    grid-area: score;
+    padding: 3px;
+  }
+
+  .player-summaries {
+    gap: 3px;
+  }
+
+  .player-summary {
+    padding: 3px 4px;
+  }
+
+  .summary-topline {
+    font-size: 0.56rem;
+  }
+
+  .summary-stats {
+    font-size: 0.48rem;
+  }
+
+  .board-scroll {
+    inset: 112px 5px 184px;
+  }
+
+  .hand-card {
+    right: 6px;
+    bottom: 6px;
+    left: 6px;
+    height: 162px;
+    padding: 7px;
+  }
+
+  .hand-cards,
+  .pending-choice {
+    height: 86px;
+    max-height: 86px;
+  }
+
+  .unit-card {
+    flex-basis: 104px;
+    min-width: 104px;
+    max-width: 126px;
+  }
+
+  .button-reveal {
+    top: 6px;
+    right: 7px;
+  }
+
+  .hud-drawer,
+  .rules-drawer {
+    right: 7px;
+    width: min(194px, 54vw);
+  }
+
+  .log-card {
+    top: auto;
+    bottom: 170px;
+  }
+
+  .graveyard-card {
+    top: auto;
+    right: auto;
+    bottom: 170px;
+    left: 7px;
+  }
+
+  .rules-drawer {
+    top: auto;
+    bottom: 208px;
+  }
+
+  .map-legend {
+    display: none;
+  }
+}
+
+@media (max-height: 680px) {
+  .page-shell {
+    gap: 4px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+
+  .masthead {
+    flex-basis: 44px;
+    min-height: 44px;
+  }
+
+  .board-scroll {
+    bottom: 148px;
+  }
+
+  .hand-card {
+    height: 128px;
+    bottom: 6px;
+  }
+
+  .hand-cards,
+  .pending-choice {
+    height: 62px;
+    max-height: 62px;
+  }
+
+  .map-legend {
+    bottom: 146px;
+  }
+}
