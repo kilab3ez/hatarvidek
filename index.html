@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="hu">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="refresh" content="0; url=./site/">
+    <title>Határvidék</title>
+    <script>
+      const basePath = location.pathname.endsWith("/")
+        ? location.pathname
+        : location.pathname + "/";
+      location.replace(basePath + "site/" + location.search + location.hash);
+    </script>
+  </head>
+  <body>
+    <p>A játék megnyitása: <a href="./site/">Határvidék</a></p>
+  </body>
+</html>

@@ -1,0 +1,248 @@
+.multiplayer-lobby {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  padding: clamp(14px, 4vw, 36px);
+  background:
+    radial-gradient(ellipse at 50% 0, rgb(55 117 131 / 34%), transparent 58%),
+    rgb(7 13 22 / 94%);
+  backdrop-filter: blur(12px);
+}
+
+.multiplayer-lobby[hidden],
+.multiplayer-lobby [hidden] {
+  display: none !important;
+}
+
+.multiplayer-lobby__card {
+  width: min(100%, 560px);
+  padding: clamp(22px, 5vw, 38px);
+  border: 1px solid rgb(170 200 210 / 28%);
+  border-radius: 24px;
+  background: linear-gradient(145deg, #1a2a3a, #101a27 78%);
+  box-shadow: 0 28px 90px rgb(0 0 0 / 42%);
+  color: #edf4f5;
+}
+
+.multiplayer-lobby__eyebrow {
+  margin: 0 0 8px;
+  color: #8ed3c7;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.multiplayer-lobby__title {
+  margin: 0;
+  font-size: clamp(1.7rem, 7vw, 2.45rem);
+  line-height: 1.1;
+}
+
+.multiplayer-lobby__intro {
+  margin: 10px 0 24px;
+  color: #b7c8d0;
+  line-height: 1.5;
+}
+
+.multiplayer-lobby__fields,
+.multiplayer-lobby__actions,
+.multiplayer-lobby__join {
+  display: grid;
+  gap: 12px;
+}
+
+.multiplayer-lobby__fields {
+  grid-template-columns: 1fr 1fr;
+  margin-bottom: 20px;
+}
+
+.multiplayer-lobby label {
+  display: grid;
+  gap: 7px;
+  color: #d7e3e7;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.multiplayer-lobby input,
+.multiplayer-lobby select {
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding: 10px 12px;
+  border: 1px solid #53697a;
+  border-radius: 12px;
+  outline: 0;
+  background: #0c1520;
+  color: #f3f7f8;
+  font: inherit;
+  font-size: 1rem;
+}
+
+.multiplayer-lobby input:focus-visible,
+.multiplayer-lobby select:focus-visible,
+.multiplayer-lobby button:focus-visible {
+  outline: 3px solid #83d8c8;
+  outline-offset: 2px;
+}
+
+.multiplayer-lobby__actions {
+  grid-template-columns: 1fr 1fr;
+}
+
+.multiplayer-lobby__join {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  padding-top: 16px;
+  border-top: 1px solid rgb(170 200 210 / 18%);
+}
+
+.multiplayer-lobby__button {
+  min-height: 46px;
+  padding: 10px 14px;
+  border: 1px solid #558f89;
+  border-radius: 12px;
+  background: #27645f;
+  color: #fff;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.multiplayer-lobby__button:hover:not(:disabled) {
+  background: #337d75;
+}
+
+.multiplayer-lobby__button:disabled {
+  cursor: wait;
+  opacity: 0.62;
+}
+
+.multiplayer-lobby__button--quiet {
+  border-color: #53697a;
+  background: #243648;
+}
+
+.multiplayer-lobby__local {
+  width: 100%;
+  margin-top: 16px;
+}
+
+.multiplayer-lobby__status {
+  min-height: 1.5em;
+  margin: 16px 0 0;
+  color: #b9d1d1;
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.multiplayer-lobby__status[data-state="error"] {
+  color: #ffb6a8;
+}
+
+.multiplayer-lobby__room {
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid rgb(170 200 210 / 18%);
+}
+
+.multiplayer-lobby__room-code {
+  display: block;
+  margin: 6px 0 12px;
+  color: #fff;
+  font-family: ui-monospace, "Cascadia Code", monospace;
+  font-size: clamp(2rem, 10vw, 3rem);
+  font-weight: 900;
+  letter-spacing: 0.18em;
+  text-align: center;
+}
+
+.multiplayer-lobby__room-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.multiplayer-lobby__room-note {
+  margin: 12px 0 0;
+  color: #b7c8d0;
+  font-size: 0.86rem;
+  line-height: 1.45;
+}
+
+.multiplayer-room-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 34px;
+  padding: 4px 7px 4px 11px;
+  border: 1px solid rgb(131 216 200 / 42%);
+  border-radius: 999px;
+  background: #152b32;
+  color: #d7edeb;
+  font-size: 0.76rem;
+  white-space: nowrap;
+}
+
+.multiplayer-room-badge[hidden] {
+  display: none !important;
+}
+
+.multiplayer-room-badge strong {
+  margin-right: 7px;
+  color: #91e4d3;
+  letter-spacing: 0.08em;
+}
+
+.multiplayer-room-badge__leave {
+  min-height: 26px;
+  padding: 3px 8px;
+  border: 1px solid #53697a;
+  border-radius: 999px;
+  background: #243648;
+  color: #edf4f5;
+  font: inherit;
+  cursor: pointer;
+}
+
+.multiplayer-room-badge__leave:hover {
+  background: #38536a;
+}
+
+@media (max-width: 480px) {
+  .multiplayer-lobby {
+    place-items: start center;
+    padding: 12px;
+  }
+
+  .multiplayer-lobby__card {
+    margin: auto 0;
+    padding: 20px;
+    border-radius: 18px;
+  }
+
+  .multiplayer-lobby__fields,
+  .multiplayer-lobby__actions {
+    grid-template-columns: 1fr;
+  }
+
+  .multiplayer-room-badge {
+    gap: 5px;
+    padding-left: 7px;
+    font-size: 0.65rem;
+  }
+
+  .multiplayer-room-badge strong {
+    margin-right: 3px;
+  }
+
+  .multiplayer-room-badge__leave {
+    min-height: 24px;
+    padding-inline: 6px;
+  }
+}

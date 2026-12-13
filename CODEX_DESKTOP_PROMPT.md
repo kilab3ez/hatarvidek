@@ -5,7 +5,7 @@
 - Projekt: **Határvidék**, kétjátékos, böngészős taktikai játék; a publikálandó webapp a `site/` alatt található.
 - A játékasztal képernyőhöz igazított, a kezelőfelületek a pályán belül jelennek meg. A módosítások a `bf08153` (`Keep the game inside the board`) commitban felkerültek a `main` ágra. A böngészős megjelenést még nem ellenőriztük.
 - A `skills/cursor-reset/` segédanyag a repóban van, de a Pages workflow csak a `site/` mappát publikálja.
-- A GitHub Pages jelenleg nem érhető el: a tárhely privát, a Settings → Pages oldal nyilvánossá tételt vagy fizetős csomagot kér. A láthatóságot ne módosítsd; ehhez kérj külön jóváhagyást.
+- A repository tulajdonosa nyilvánossá tette a tárhelyet. A `.github/workflows/pages.yml` a `site/` mappát deployolja `main` vagy `master` push után; a Settings → Pages forrása legyen **GitHub Actions**. A láthatóságot ne módosítsd.
 - Az `AGENTS.md` már létezik. Hagyd változatlanul.
 
 ## Beilleszthető feladat

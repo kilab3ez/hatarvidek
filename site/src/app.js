@@ -12,8 +12,16 @@ import {
   getUnit,
   placeAction,
 } from "./game-engine.js";
+import {
+  createPeer,
+  createRoomCode,
+  gameViewForPlayer,
+  normalizePlayerName,
+  normalizeRoomCode,
+} from "./multiplayer.js";
 
 const STORAGE_KEY = "határvidek-game-v1";
+const PLAYER_NAME_KEY = "határvidek-player-name-v1";
 const elements = {
   mapSelect: document.querySelector("#map-select"),
   newGame: document.querySelector("#new-game"),
@@ -93,8 +101,15 @@ let handRevealed = false;
 let selectionMessage = "";
 let boardEffect = null;
 let boardEffectTimer = null;
+let multiplayerSession = null;
+let localPlayerId = null;
+let awaitingHostAction = false;
+let multiplayerStatus = "";
+
+const lobbyElements = {};
 
 function saveGame() {
+  if (multiplayerSession) return;
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(game));
   } catch {
@@ -112,7 +127,8 @@ function svgElement(name, attributes = {}, text = null) {
 }
 
 function getSelectedCard() {
-  return game.players[game.activePlayerId].hand.find(
+  const playerId = multiplayerSession ? localPlayerId : game.activePlayerId;
+  return game.players[playerId]?.hand.find(
     (piece) => piece.instanceId === selectedCardId,
   );
 }
@@ -157,21 +173,47 @@ function renderPlayerSummaries() {
 
     const stats = document.createElement("div");
     stats.className = "summary-stats";
+    const handCount = player.hiddenHandCount ?? player.hand.length;
+    const deckCount = player.hiddenDeckCount ?? player.deck.length;
     stats.textContent =
-      "Kéz " + player.hand.length + " / " + HAND_LIMIT + " · Készlet " + player.deck.length;
+      "Kéz " + handCount + " / " + HAND_LIMIT + " · Készlet " + deckCount;
     card.append(topLine, stats);
     elements.playerSummaries.append(card);
   }
 }
 
 function renderHand() {
-  const player = game.players[game.activePlayerId];
+  const viewerPlayerId = multiplayerSession && localPlayerId !== null
+    ? localPlayerId
+    : game.activePlayerId;
+  const player = game.players[viewerPlayerId];
+  const isViewersTurn =
+    !multiplayerSession ||
+    localPlayerId === null ||
+    game.activePlayerId === localPlayerId;
   elements.handTitle.textContent = player.shortName + " egységei";
   elements.handCount.textContent = player.hand.length + " / " + HAND_LIMIT;
   elements.handCards.replaceChildren();
   elements.pendingChoice.replaceChildren();
 
-  if (game.pendingChoice) {
+  if (multiplayerSession && !isViewersTurn) {
+    elements.revealHand.hidden = true;
+    elements.pendingChoice.hidden = true;
+    elements.handCards.hidden = true;
+    elements.handHint.textContent =
+      game.players[game.activePlayerId].name + " lépésére vársz.";
+    return;
+  }
+
+  if (awaitingHostAction) {
+    elements.revealHand.hidden = true;
+    elements.pendingChoice.hidden = true;
+    elements.handCards.hidden = true;
+    elements.handHint.textContent = "A másik játékos jóváhagyására várunk…";
+    return;
+  }
+
+  if (game.pendingChoice && (!multiplayerSession || game.pendingChoice.playerId === localPlayerId)) {
     const pending = game.pendingChoice;
     const targetPlayer = game.players[pending.opponentId];
     elements.handTitle.textContent = game.players[pending.playerId].shortName + " célpontválasztása";
@@ -210,11 +252,15 @@ function renderHand() {
       }
 
       card.addEventListener("click", () => {
+        if (multiplayerSession?.role === "guest") {
+          sendGuestAction({ action: "destroy", instanceId: piece.instanceId });
+          return;
+        }
         if (!destroyOpponentHandUnit(game, piece.instanceId)) return;
         selectedCardId = null;
         handRevealed = false;
         selectionMessage = "";
-        saveGame();
+        persistOrBroadcast();
         render();
       });
       elements.pendingChoice.append(card);
@@ -227,6 +273,7 @@ function renderHand() {
 
   const finished = game.status !== "playing";
   elements.revealHand.hidden = finished || handRevealed;
+  elements.revealHand.disabled = awaitingHostAction || !isViewersTurn;
   elements.revealHand.textContent = "Mutasd a körömet";
   elements.handHint.textContent = "";
 
@@ -237,7 +284,9 @@ function renderHand() {
 
   if (!handRevealed) {
     elements.handHint.textContent =
-      "Add át az eszközt a " + player.shortName + " oldal játékosának, majd fedd fel a kezét.";
+      multiplayerSession
+        ? "A te köröd van. Fedd fel a kezed, majd válassz egy akciót."
+        : "Add át az eszközt a " + player.shortName + " oldal játékosának, majd fedd fel a kezét.";
     return;
   }
 
@@ -557,6 +606,7 @@ function renderHistory() {
 
 function renderTurnPanel() {
   const activePlayer = game.players[game.activePlayerId];
+  const isViewersTurn = !multiplayerSession || game.activePlayerId === localPlayerId;
   elements.turnLabel.textContent = "LÉPÉS " + game.turnNumber;
   elements.turnTitle.textContent =
     game.status === "finished"
@@ -564,25 +614,39 @@ function renderTurnPanel() {
       : game.pendingChoice
         ? "Kémfutár: célpontválasztás"
         : activePlayer.name + " következik";
-  elements.turnDescription.textContent =
-    game.status === "finished"
-      ? game.winReason === "headquarters"
-        ? "Az ellenfél főhadiszállása elesett."
-        : game.winReason === "medals"
-          ? "Összegyűlt a pálya kitüntetéscélja."
-          : "A kitüntetések alapján dőlt el a játék."
-      : game.pendingChoice
-        ? "Válassz egy lapot az ellenfél kezéből, mielőtt a kör továbbadódik."
-        : handRevealed
-          ? "Válassz: húzz két egységet, vagy helyezz le egyet."
-          : "Add át az eszközt a következő játékosnak.";
+  let turnDescription;
+  if (game.status === "finished") {
+    turnDescription = game.winReason === "headquarters"
+      ? "Az ellenfél főhadiszállása elesett."
+      : game.winReason === "medals"
+        ? "Összegyűlt a pálya kitüntetéscélja."
+        : "A kitüntetések alapján dőlt el a játék.";
+  } else if (multiplayerStatus) {
+    turnDescription = multiplayerStatus;
+  } else if (multiplayerSession && !isViewersTurn) {
+    turnDescription = "Várakozás " + activePlayer.name + " lépésére.";
+  } else if (game.pendingChoice) {
+    turnDescription = "Válassz egy lapot az ellenfél kezéből, mielőtt a kör továbbadódik.";
+  } else if (handRevealed) {
+    turnDescription = "Válassz: húzz két egységet, vagy helyezz le egyet.";
+  } else if (multiplayerSession) {
+    turnDescription = "A te köröd következik. Mutasd a kezed, majd válassz egy akciót.";
+  } else {
+    turnDescription = "Add át az eszközt a következő játékosnak.";
+  }
+  elements.turnDescription.textContent = turnDescription;
   elements.drawAction.disabled =
-    game.status !== "playing" || !handRevealed || !canDraw(game, game.activePlayerId);
+    game.status !== "playing" ||
+    !handRevealed ||
+    !isViewersTurn ||
+    awaitingHostAction ||
+    !canDraw(game, game.activePlayerId);
 }
 
 function renderVictory() {
   const finished = game.status === "finished";
   elements.victoryBanner.hidden = !finished;
+  elements.victoryNewGame.disabled = multiplayerSession?.role === "guest";
   if (!finished) return;
 
   const winner = game.players[game.winnerId];
@@ -646,6 +710,8 @@ function renderGraveyard() {
 
 function render() {
   const map = getMap(game);
+  elements.newGame.disabled = multiplayerSession?.role === "guest";
+  elements.mapSelect.disabled = Boolean(multiplayerSession);
   elements.boardTitle.textContent = map.name;
   elements.missionLabel.textContent = "Cél: " + map.medalGoal + " kitüntetés";
   renderTurnPanel();
@@ -658,14 +724,22 @@ function render() {
   renderGraveyard();
 }
 
-function handleNodeClick(nodeId) {
-  if (game.status !== "playing" || !handRevealed) return;
-  if (!selectedCardId) {
-    selectionMessage = "Előbb válassz egy egységet a kezedből.";
-    render();
-    return;
-  }
+function setPlayerName(player, name) {
+  player.name = name;
+  player.shortName = name;
+}
 
+function setBoardEffect(effect) {
+  window.clearTimeout(boardEffectTimer);
+  boardEffect = effect;
+  if (!effect) return;
+  boardEffectTimer = window.setTimeout(() => {
+    boardEffect = null;
+    render();
+  }, 2600);
+}
+
+function resolvePlacement(cardInstanceId, nodeId) {
   const map = getMap(game);
   const targetNode = map.nodes.find((node) => node.id === nodeId);
   const playerId = game.activePlayerId;
@@ -673,20 +747,16 @@ function handleNodeClick(nodeId) {
   const remainingBefore = { ...game.remainingMedals };
   const previousPiece = getTopPiece(game, nodeId);
   const previousOwner = getController(game, nodeId);
-  const placed = placeAction(game, selectedCardId, nodeId);
-  if (!placed) {
-    selectionMessage = "Ez a mező most nem érvényes célpont.";
-    render();
-    return;
-  }
+  if (!placeAction(game, cardInstanceId, nodeId)) return false;
 
   selectedCardId = null;
   handRevealed = false;
+  awaitingHostAction = false;
   selectionMessage = "";
   const regionIds = Object.entries(remainingBefore)
     .filter(([regionId, medals]) => medals > 0 && game.remainingMedals[regionId] === 0)
     .map(([regionId]) => regionId);
-  boardEffect = {
+  setBoardEffect({
     nodeId,
     kind:
       previousPiece && previousOwner !== playerId
@@ -697,24 +767,557 @@ function handleNodeClick(nodeId) {
     playerId,
     medalsGained: game.players[playerId].medals - medalsBefore,
     regionIds,
-  };
-  window.clearTimeout(boardEffectTimer);
-  boardEffectTimer = window.setTimeout(() => {
-    boardEffect = null;
+  });
+  return true;
+}
+
+function broadcastRoomState(type = "state") {
+  if (multiplayerSession?.role !== "host" || !multiplayerSession.connection?.open) return;
+  multiplayerSession.connection.send({
+    type,
+    playerId: 1,
+    game: gameViewForPlayer(game, 1),
+    effect: boardEffect,
+  });
+}
+
+function persistOrBroadcast() {
+  if (multiplayerSession?.role === "host") broadcastRoomState();
+  else if (!multiplayerSession) saveGame();
+}
+
+function sendGuestAction(action) {
+  if (
+    multiplayerSession?.role !== "guest" ||
+    !multiplayerSession.connection?.open ||
+    game.activePlayerId !== localPlayerId
+  ) {
+    selectionMessage = "A kapcsolat megszakadt. Csatlakozz újra a szobakóddal.";
     render();
-  }, 2600);
-  saveGame();
+    return false;
+  }
+
+  multiplayerSession.connection.send({
+    type: "action",
+    playerId: localPlayerId,
+    ...action,
+  });
+  awaitingHostAction = true;
+  handRevealed = false;
+  selectedCardId = null;
+  selectionMessage = "";
+  render();
+  return true;
+}
+
+function applyGuestAction(message) {
+  if (
+    message.playerId !== 1 ||
+    game.activePlayerId !== 1 ||
+    game.status !== "playing"
+  ) {
+    broadcastRoomState();
+    return;
+  }
+
+  let actionApplied = false;
+  if (message.action === "draw") {
+    actionApplied = drawAction(game);
+    setBoardEffect(null);
+  } else if (message.action === "place") {
+    actionApplied = resolvePlacement(message.cardInstanceId, message.nodeId);
+  } else if (message.action === "destroy") {
+    actionApplied = destroyOpponentHandUnit(game, message.instanceId);
+    if (actionApplied) setBoardEffect(null);
+  }
+
+  if (!actionApplied) {
+    broadcastRoomState();
+    return;
+  }
+
+  multiplayerStatus = "";
+  render();
+  broadcastRoomState();
+}
+
+function sendWelcome(connection) {
+  connection.send({
+    type: "welcome",
+    playerId: 1,
+    game: gameViewForPlayer(game, 1),
+    effect: boardEffect,
+  });
+}
+
+function handleHostConnection(connection) {
+  if (multiplayerSession?.connection?.open) {
+    connection.on("open", () => {
+      connection.send({ type: "room-full" });
+      connection.close();
+    });
+    return;
+  }
+
+  multiplayerSession.connection = connection;
+  connection.on("data", (message) => {
+    if (message?.type === "join") {
+      const guestName = normalizePlayerName(message.name);
+      if (!guestName) {
+        connection.send({ type: "error", message: "A belépéshez adj meg egy játékosnevet." });
+        return;
+      }
+
+      if (!multiplayerSession.started) {
+        game = createGame(lobbyElements.mapSelect.value, 0);
+        setPlayerName(game.players[0], multiplayerSession.hostName);
+        multiplayerSession.started = true;
+      elements.mapSelect.value = game.mapId;
+      }
+      setPlayerName(game.players[1], guestName);
+      multiplayerSession.guestName = guestName;
+      multiplayerStatus = "";
+      awaitingHostAction = false;
+      localPlayerId = 0;
+      lobbyElements.overlay.hidden = true;
+      showRoomBadge("Online");
+      render();
+      sendWelcome(connection);
+      return;
+    }
+
+    if (message?.type === "action") applyGuestAction(message);
+  });
+
+  connection.on("close", () => {
+    if (multiplayerSession?.connection !== connection) return;
+    multiplayerSession.connection = null;
+    multiplayerStatus = "A másik játékos kapcsolata megszakadt; a szobakóddal újra csatlakozhat.";
+    lobbyElements.roomBadgeStatus.textContent = "Várakozás";
+    render();
+  });
+  connection.on("error", () => {
+    multiplayerStatus = "Hiba történt a másik játékos kapcsolatában.";
+    render();
+  });
+}
+
+function handleGuestMessage(message) {
+  if (message?.type === "room-full") {
+    lobbyElements.overlay.hidden = false;
+    lobbyElements.roomPanel.hidden = true;
+    setLobbyStatus("Ez a szoba már tele van.", "error");
+    leaveMultiplayerRoom(false);
+    return;
+  }
+  if (message?.type === "error") {
+    setLobbyStatus(message.message || "Nem sikerült csatlakozni a szobához.", "error");
+    return;
+  }
+  if (message?.type !== "welcome" && message?.type !== "state") return;
+
+  if (message.type === "welcome") {
+    multiplayerSession.started = true;
+    localPlayerId = message.playerId;
+    lobbyElements.overlay.hidden = true;
+    showRoomBadge("Online");
+  }
+  game = message.game;
+  elements.mapSelect.value = game.mapId;
+  awaitingHostAction = false;
+  selectedCardId = null;
+  handRevealed = false;
+  selectionMessage = "";
+  multiplayerStatus = "";
+  setBoardEffect(message.effect || null);
+  render();
+}
+
+function setLobbyStatus(message, state = "info") {
+  lobbyElements.status.textContent = message;
+  lobbyElements.status.dataset.state = state;
+}
+
+function setRoomButtonsDisabled(disabled) {
+  lobbyElements.createRoom.disabled = disabled;
+  lobbyElements.joinRoom.disabled = disabled;
+  lobbyElements.localPlay.disabled = disabled;
+}
+
+function createLobby() {
+  const stylesheet = document.createElement("link");
+  stylesheet.rel = "stylesheet";
+  stylesheet.href = new URL("./multiplayer.css", import.meta.url).href;
+  document.head.append(stylesheet);
+
+  const overlay = document.createElement("section");
+  overlay.className = "multiplayer-lobby";
+  overlay.setAttribute("role", "dialog");
+  overlay.setAttribute("aria-modal", "true");
+  overlay.setAttribute("aria-labelledby", "lobby-title");
+  overlay.innerHTML = `
+    <div class="multiplayer-lobby__card">
+      <p class="multiplayer-lobby__eyebrow">HATÁRVIDÉK · TÖBBJÁTÉKOS</p>
+      <h2 class="multiplayer-lobby__title" id="lobby-title">Hívd ki a másik oldalt</h2>
+      <p class="multiplayer-lobby__intro">Adj meg egy játékosnevet, majd hozz létre egy szobát, vagy csatlakozz egy kóddal.</p>
+      <div class="multiplayer-lobby__fields">
+        <label for="lobby-player-name">Játékosnév
+          <input id="lobby-player-name" maxlength="20" autocomplete="nickname" placeholder="A neved" required>
+        </label>
+        <label for="lobby-map-select">Pálya
+          <select id="lobby-map-select"></select>
+        </label>
+      </div>
+      <div id="lobby-options">
+        <div class="multiplayer-lobby__actions">
+          <button class="multiplayer-lobby__button" id="lobby-create-room" type="button">Szoba létrehozása</button>
+          <button class="multiplayer-lobby__button multiplayer-lobby__button--quiet" id="lobby-local-play" type="button">Helyi játék folytatása</button>
+        </div>
+        <form class="multiplayer-lobby__join" id="lobby-join-form">
+          <label for="lobby-room-code">Szobakód
+            <input id="lobby-room-code" maxlength="8" autocomplete="one-time-code" placeholder="8 karakter" inputmode="text">
+          </label>
+          <button class="multiplayer-lobby__button" id="lobby-join-room" type="submit">Belépés</button>
+        </form>
+      </div>
+      <p class="multiplayer-lobby__status" id="lobby-status" role="status" aria-live="polite"></p>
+      <div class="multiplayer-lobby__room" id="lobby-room-panel" hidden>
+        <p class="multiplayer-lobby__eyebrow">SZOBAKÓD</p>
+        <output class="multiplayer-lobby__room-code" id="lobby-room-code-output"></output>
+        <div class="multiplayer-lobby__room-actions">
+          <button class="multiplayer-lobby__button" id="lobby-copy-invite" type="button">Meghívó másolása</button>
+          <button class="multiplayer-lobby__button multiplayer-lobby__button--quiet" id="lobby-cancel-room" type="button">Mégse</button>
+        </div>
+        <p class="multiplayer-lobby__room-note">A szobagazda maradjon ezen az oldalon. A másik játékos a kóddal vagy a meghívóhivatkozással tud belépni.</p>
+      </div>
+    </div>`;
+  document.body.append(overlay);
+
+  const roomBadge = document.createElement("div");
+  roomBadge.className = "multiplayer-room-badge";
+  roomBadge.hidden = true;
+  roomBadge.innerHTML = `
+    <span><strong id="room-badge-code"></strong><span id="room-badge-status">Online</span></span>
+    <button class="multiplayer-room-badge__leave" id="room-leave" type="button">Kilépés</button>`;
+  document.querySelector(".header-controls").append(roomBadge);
+
+  lobbyElements.overlay = overlay;
+  lobbyElements.name = overlay.querySelector("#lobby-player-name");
+  lobbyElements.mapSelect = overlay.querySelector("#lobby-map-select");
+  lobbyElements.roomCode = overlay.querySelector("#lobby-room-code");
+  lobbyElements.roomCodeOutput = overlay.querySelector("#lobby-room-code-output");
+  lobbyElements.status = overlay.querySelector("#lobby-status");
+  lobbyElements.options = overlay.querySelector("#lobby-options");
+  lobbyElements.roomPanel = overlay.querySelector("#lobby-room-panel");
+  lobbyElements.createRoom = overlay.querySelector("#lobby-create-room");
+  lobbyElements.joinRoom = overlay.querySelector("#lobby-join-room");
+  lobbyElements.joinForm = overlay.querySelector("#lobby-join-form");
+  lobbyElements.localPlay = overlay.querySelector("#lobby-local-play");
+  lobbyElements.copyInvite = overlay.querySelector("#lobby-copy-invite");
+  lobbyElements.cancelRoom = overlay.querySelector("#lobby-cancel-room");
+  lobbyElements.roomBadge = roomBadge;
+  lobbyElements.roomBadgeCode = roomBadge.querySelector("#room-badge-code");
+  lobbyElements.roomBadgeStatus = roomBadge.querySelector("#room-badge-status");
+  lobbyElements.leaveRoom = roomBadge.querySelector("#room-leave");
+
+  for (const map of MAPS) {
+    const option = document.createElement("option");
+    option.value = map.id;
+    option.textContent = map.name;
+    lobbyElements.mapSelect.append(option);
+  }
+  lobbyElements.mapSelect.value = game.mapId;
+  try {
+    lobbyElements.name.value = localStorage.getItem(PLAYER_NAME_KEY) || "";
+  } catch {
+    lobbyElements.name.value = "";
+  }
+  const requestedRoom = normalizeRoomCode(new URLSearchParams(location.search).get("room"));
+  if (requestedRoom) {
+    lobbyElements.roomCode.value = requestedRoom;
+    setLobbyStatus("Meghívót kaptál. Add meg a neved, majd csatlakozz.");
+  }
+
+  lobbyElements.createRoom.addEventListener("click", createRoom);
+  lobbyElements.joinForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    joinRoom();
+  });
+  lobbyElements.localPlay.addEventListener("click", () => {
+    lobbyElements.overlay.hidden = true;
+    handRevealed = false;
+    selectedCardId = null;
+    multiplayerStatus = "";
+    render();
+  });
+  lobbyElements.roomCode.addEventListener("input", () => {
+    lobbyElements.roomCode.value = normalizeRoomCode(lobbyElements.roomCode.value);
+  });
+  lobbyElements.copyInvite.addEventListener("click", copyRoomInvite);
+  lobbyElements.cancelRoom.addEventListener("click", () => leaveMultiplayerRoom(true));
+  lobbyElements.leaveRoom.addEventListener("click", () => leaveMultiplayerRoom(true));
+}
+
+async function waitForPeerOpen(peer) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const timer = window.setTimeout(() => finish({ type: "timeout" }), 15000);
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      resolve(result);
+    };
+    peer.on("open", () => finish({ type: "open" }));
+    peer.on("error", (error) => {
+      if (error.type === "unavailable-id") finish({ type: "collision" });
+      else finish({ type: "error", error });
+    });
+  });
+}
+
+function showRoomBadge(status) {
+  lobbyElements.roomBadgeCode.textContent = multiplayerSession.roomCode;
+  lobbyElements.roomBadgeStatus.textContent = status;
+  lobbyElements.roomBadge.hidden = false;
+}
+
+function handleRoomPeerError(error) {
+  const message = error?.type === "network" || error?.type === "server-error"
+    ? "Nem érhető el a PeerJS jelzőszolgáltatás. Ellenőrizd az internetkapcsolatot."
+    : "A szobakapcsolat megszakadt. Próbálkozz újra a szobakóddal.";
+  if (multiplayerSession?.role === "guest" && !multiplayerSession.started) {
+    failGuestAttempt(message);
+    return;
+  }
+  multiplayerStatus = message;
+  setLobbyStatus(message, "error");
+  render();
+}
+
+function failGuestAttempt(message) {
+  const session = multiplayerSession;
+  multiplayerSession = null;
+  localPlayerId = null;
+  awaitingHostAction = false;
+  if (session?.connection && !session.connection.closed) session.connection.close();
+  if (session?.peer && !session.peer.destroyed) session.peer.destroy();
+  lobbyElements.roomBadge.hidden = true;
+  setRoomButtonsDisabled(false);
+  setLobbyStatus(message, "error");
+  render();
+}
+
+async function createRoom() {
+  const hostName = normalizePlayerName(lobbyElements.name.value);
+  if (!hostName) {
+    setLobbyStatus("A szoba létrehozásához adj meg egy játékosnevet.", "error");
+    lobbyElements.name.focus();
+    return;
+  }
+
+  setRoomButtonsDisabled(true);
+  setLobbyStatus("Szoba létrehozása…");
+  try {
+    localStorage.setItem(PLAYER_NAME_KEY, hostName);
+  } catch {
+    // The room can still be created if browser storage is unavailable.
+  }
+
+  try {
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const roomCode = createRoomCode();
+      const peer = await createPeer(roomCode);
+      const result = await waitForPeerOpen(peer);
+      if (result.type === "collision") {
+        peer.destroy();
+        continue;
+      }
+      if (result.type !== "open") {
+        peer.destroy();
+        throw result.error || new Error("A szobakód nem érhető el.");
+      }
+
+      multiplayerSession = {
+        role: "host",
+        peer,
+        connection: null,
+        roomCode,
+        hostName,
+        guestName: "",
+        started: false,
+      };
+      localPlayerId = 0;
+      peer.on("connection", handleHostConnection);
+      peer.on("error", handleRoomPeerError);
+      lobbyElements.options.hidden = true;
+      lobbyElements.roomPanel.hidden = false;
+      lobbyElements.roomCodeOutput.textContent = roomCode;
+      setLobbyStatus("A szoba készen áll. Várunk a másik játékosra.");
+      return;
+    }
+    throw new Error("Nem sikerült szabad szobakódot találni. Próbáld újra.");
+  } catch (error) {
+    setLobbyStatus(
+      error?.message?.includes("Failed to fetch")
+        ? "Nem érhető el a PeerJS jelzőszolgáltatás. Ellenőrizd az internetkapcsolatot."
+        : error?.message || "Nem sikerült létrehozni a szobát.",
+      "error",
+    );
+    setRoomButtonsDisabled(false);
+  }
+}
+
+async function joinRoom() {
+  const roomCode = normalizeRoomCode(lobbyElements.roomCode.value);
+  const playerName = normalizePlayerName(lobbyElements.name.value);
+  lobbyElements.roomCode.value = roomCode;
+  if (!playerName) {
+    setLobbyStatus("A belépéshez adj meg egy játékosnevet.", "error");
+    lobbyElements.name.focus();
+    return;
+  }
+  if (roomCode.length !== 8) {
+    setLobbyStatus("A szobakód 8 karakterből áll.", "error");
+    lobbyElements.roomCode.focus();
+    return;
+  }
+
+  setRoomButtonsDisabled(true);
+  setLobbyStatus("Csatlakozás a szobához…");
+  try {
+    localStorage.setItem(PLAYER_NAME_KEY, playerName);
+  } catch {
+    // The room can still be joined if browser storage is unavailable.
+  }
+
+  try {
+    const peer = await createPeer();
+    multiplayerSession = {
+      role: "guest",
+      peer,
+      connection: null,
+      roomCode,
+      playerName,
+      started: false,
+    };
+    peer.on("open", () => {
+      const connection = peer.connect(roomCode, {
+        reliable: true,
+        metadata: { name: playerName },
+      });
+      multiplayerSession.connection = connection;
+      const connectionTimer = window.setTimeout(() => {
+        if (connection.open || multiplayerSession?.connection !== connection) return;
+        failGuestAttempt("15 másodpercen belül nem jött létre a kapcsolat. Ellenőrizd a szobakódot és a hálózatot.");
+      }, 15000);
+      connection.on("open", () => {
+        window.clearTimeout(connectionTimer);
+        connection.send({ type: "join", name: playerName });
+      });
+      connection.on("data", handleGuestMessage);
+      connection.on("close", () => {
+        window.clearTimeout(connectionTimer);
+        if (multiplayerSession?.role !== "guest") return;
+        if (!multiplayerSession.started) {
+          failGuestAttempt("A kapcsolat bezárult, a szoba nem válaszolt.");
+        } else {
+          multiplayerStatus = "Megszakadt a kapcsolat. Frissítsd az oldalt az újracsatlakozáshoz.";
+          lobbyElements.roomBadgeStatus.textContent = "Kapcsolat nélkül";
+          awaitingHostAction = false;
+          render();
+        }
+      });
+      connection.on("error", (error) => {
+        window.clearTimeout(connectionTimer);
+        failGuestAttempt(
+          error?.type === "peer-unavailable"
+            ? "Nem találom ezt a szobát. Ellenőrizd a kódot, és kérj új meghívót."
+            : "Nem sikerült kapcsolódni a szobához.",
+        );
+      });
+    });
+    peer.on("error", handleRoomPeerError);
+  } catch {
+    multiplayerSession = null;
+    setLobbyStatus("Nem sikerült betölteni a többjátékos kapcsolatot. Ellenőrizd az internetkapcsolatot.", "error");
+    setRoomButtonsDisabled(false);
+  }
+}
+
+async function copyRoomInvite() {
+  const invite = new URL(location.href);
+  invite.searchParams.set("room", multiplayerSession.roomCode);
+  try {
+    await navigator.clipboard.writeText(invite.href);
+    setLobbyStatus("A meghívóhivatkozás a vágólapra került.");
+  } catch {
+    setLobbyStatus("Másold át a szobakódot a másik játékosnak: " + multiplayerSession.roomCode);
+  }
+}
+
+function leaveMultiplayerRoom(showLobby = true) {
+  const session = multiplayerSession;
+  multiplayerSession = null;
+  localPlayerId = null;
+  awaitingHostAction = false;
+  multiplayerStatus = "";
+  selectedCardId = null;
+  handRevealed = false;
+  if (session?.connection && !session.connection.closed) session.connection.close();
+  if (session?.peer && !session.peer.destroyed) session.peer.destroy();
+  lobbyElements.roomBadge.hidden = true;
+  lobbyElements.roomPanel.hidden = true;
+  lobbyElements.options.hidden = false;
+  setRoomButtonsDisabled(false);
+  if (showLobby) lobbyElements.overlay.hidden = false;
+  game = loadSavedGame();
+  elements.mapSelect.value = game.mapId;
+  render();
+}
+
+function handleNodeClick(nodeId) {
+  if (
+    game.status !== "playing" ||
+    !handRevealed ||
+    awaitingHostAction ||
+    (multiplayerSession && game.activePlayerId !== localPlayerId)
+  ) return;
+  if (!selectedCardId) {
+    selectionMessage = "Előbb válassz egy egységet a kezedből.";
+    render();
+    return;
+  }
+
+  if (multiplayerSession?.role === "guest") {
+    sendGuestAction({ action: "place", cardInstanceId: selectedCardId, nodeId });
+    return;
+  }
+
+  if (!resolvePlacement(selectedCardId, nodeId)) {
+    selectionMessage = "Ez a mező most nem érvényes célpont.";
+    render();
+    return;
+  }
+  persistOrBroadcast();
   render();
 }
 
 function startNewGame() {
+  if (multiplayerSession?.role === "guest") return;
   window.clearTimeout(boardEffectTimer);
   boardEffect = null;
+  awaitingHostAction = false;
+  multiplayerStatus = "";
   game = createGame(elements.mapSelect.value);
+  if (multiplayerSession?.role === "host") {
+    setPlayerName(game.players[0], multiplayerSession.hostName);
+    setPlayerName(game.players[1], multiplayerSession.guestName || "Vendég");
+  }
   selectedCardId = null;
   handRevealed = false;
   selectionMessage = "";
-  saveGame();
+  persistOrBroadcast();
   render();
 }
 
@@ -725,19 +1328,34 @@ for (const map of MAPS) {
   elements.mapSelect.append(option);
 }
 elements.mapSelect.value = game.mapId;
+createLobby();
 elements.newGame.addEventListener("click", startNewGame);
 elements.victoryNewGame.addEventListener("click", startNewGame);
 elements.revealHand.addEventListener("click", () => {
+  if (
+    awaitingHostAction ||
+    (multiplayerSession && game.activePlayerId !== localPlayerId)
+  ) return;
   handRevealed = true;
   selectionMessage = "Válassz egységet, vagy húzz kettőt.";
   render();
 });
 elements.drawAction.addEventListener("click", () => {
-  if (!handRevealed || !drawAction(game)) return;
+  if (
+    !handRevealed ||
+    awaitingHostAction ||
+    (multiplayerSession && game.activePlayerId !== localPlayerId)
+  ) return;
+  if (multiplayerSession?.role === "guest") {
+    sendGuestAction({ action: "draw" });
+    return;
+  }
+  if (!drawAction(game)) return;
   selectedCardId = null;
   handRevealed = false;
   selectionMessage = "";
-  saveGame();
+  setBoardEffect(null);
+  persistOrBroadcast();
   render();
 });
 

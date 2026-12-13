@@ -142,6 +142,23 @@ h1 {
   transition: background 140ms ease, border-color 140ms ease, transform 140ms ease;
 }
 
+.guide-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.guide-link-icon {
+  display: none;
+}
+
+.guide-link:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
 .button:hover:not(:disabled) {
   transform: translateY(-1px);
 }
@@ -1725,6 +1742,29 @@ main {
 
   .map-legend {
     display: none;
+  }
+}
+
+@media (max-width: 380px) {
+  .header-controls select {
+    width: 78px;
+    max-width: 78px;
+  }
+
+  .header-controls .guide-link {
+    width: 30px;
+    min-height: 30px;
+    padding: 5px;
+  }
+
+  .guide-link-label {
+    display: none;
+  }
+
+  .guide-link-icon {
+    display: inline;
+    font-size: 0.72rem;
+    font-weight: 800;
   }
 }
 
