@@ -162,9 +162,9 @@ export function getLegalPlacements(game, playerId, cardInstanceId) {
   return map.nodes
     .filter((node) => {
       if (!pieceCanOccupy(game, playerId, card, node)) return false;
+      const hasConnection = adjacency[node.id].some((neighborId) => reachable.has(neighborId));
       return (
-        canIgnoreConnection ||
-        adjacency[node.id].some((neighborId) => reachable.has(neighborId))
+        (canIgnoreConnection && node.type !== "headquarters") || hasConnection
       );
     })
     .map((node) => node.id);

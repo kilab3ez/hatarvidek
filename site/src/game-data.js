@@ -160,7 +160,7 @@ export const UNITS = [
     strength: 4,
     ability: {
       type: "anywhere",
-      description: "Kapcsolódástól függetlenül bárhová letehető, az erőkorlátok betartásával.",
+      description: "Kapcsolódástól függetlenül letehető, kivéve az ellenfél főhadiszállására: oda csak a saját főhadiszállásodhoz kapcsolódva tehető.",
     },
   },
   {
